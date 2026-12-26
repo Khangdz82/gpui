@@ -6268,6 +6268,54 @@ mod tests {
     }
 
     #[gpui::test]
+    fn single_axis_overflow_clips_the_border_on_that_axis(cx: &mut TestAppContext) {
+        let mut cx = cx.add_empty_window();
+        let origin = point(px(10.), px(20.));
+        let extent = size(px(80.), px(60.));
+        for (horizontal, expected) in [
+            (
+                true,
+                Bounds::new(point(px(12.), px(20.)), size(px(74.), px(60.))),
+            ),
+            (
+                false,
+                Bounds::new(point(px(10.), px(21.)), size(px(80.), px(51.))),
+            ),
+        ] {
+            let observed = Rc::new(Cell::new(None));
+            cx.draw(origin, extent, |_, cx| {
+                let observed = observed.clone();
+                let node = div()
+                    .id("single-axis")
+                    .size_full()
+                    .border_l_2()
+                    .border_r_4()
+                    .border_t_1()
+                    .border_b_8()
+                    .border_color(crate::red())
+                    .map(|node| {
+                        if horizontal {
+                            node.overflow_x_scroll()
+                        } else {
+                            node.overflow_y_hidden()
+                        }
+                    })
+                    .child(
+                        canvas(
+                            |_, window, _| window.content_mask().bounds,
+                            move |_, prepaint_mask, window, _| {
+                                observed.set(Some((prepaint_mask, window.content_mask().bounds)));
+                            },
+                        )
+                        .size_full(),
+                    );
+                ScrollView::wrap(node, cx)
+            });
+            assert_eq!(observed.get(), Some((expected, expected)));
+        }
+    }
+
+    #[gpui::test]
     fn padding_across_zero_does_not_create_scroll_overflow(cx: &mut TestAppContext) {
         let mut cx = cx.add_empty_window();
         cx.update(|window, _| window.set_scale_factor(1.));
