@@ -324,10 +324,9 @@ impl KeyBindingContextPredicate {
             Self::Descendant(parent, child) => {
                 for i in 0..contexts.len() - 1 {
                     // [Workspace >  Pane], [Editor]
-                    if parent.eval_inner(&contexts[..=i], all_contexts) {
-                        if !child.eval_inner(&contexts[i + 1..], &contexts[i + 1..]) {
-                            return false;
-                        }
+                    if parent.eval_inner(&contexts[..=i], all_contexts)
+                        && child.eval_inner(&contexts[i + 1..], &contexts[i + 1..])
+                    {
                         return true;
                     }
                 }
@@ -762,6 +761,23 @@ mod tests {
         let zany_predicate = KeyBindingContextPredicate::parse("child > child").unwrap();
         assert!(!zany_predicate.eval(slice::from_ref(&child_context)));
         assert!(zany_predicate.eval(&[child_context.clone(), child_context]));
+    }
+
+    #[test]
+    fn test_descendant_tries_nested_ancestors() {
+        let predicate = KeyBindingContextPredicate::parse("Pane > !Modal").unwrap();
+        let contexts =
+            ["Pane", "Modal", "Pane", "Editor"].map(|context| KeyContext::parse(context).unwrap());
+
+        assert!(predicate.eval(&contexts));
+        assert_eq!(predicate.depth_of(&contexts), Some(4));
+        assert!(!predicate.eval(&contexts[..3]));
+        assert!(!predicate.eval(&contexts[1..3]));
+        assert!(!predicate.eval(&contexts[..2]));
+
+        let blocked = ["Pane", "Modal", "Pane", "Modal", "Editor"]
+            .map(|context| KeyContext::parse(context).unwrap());
+        assert!(!predicate.eval(&blocked));
     }
 
     #[test]
